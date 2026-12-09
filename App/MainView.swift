@@ -18,7 +18,7 @@ struct MainView: View {
     var body: some View {
         ZStack {
             splitView
-            // The screen saver look: on in full screen, or with the "saver view" button.
+            // The screen saver look: the "saver view" button or ⌘L (works windowed or full screen).
             if mode.saverLook {
                 FullScreenSaverView()
                     .transition(.opacity)
@@ -26,12 +26,6 @@ struct MainView: View {
             }
         }
         .animation(.easeInOut(duration: 0.35), value: mode.saverLook)
-        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willEnterFullScreenNotification)) { _ in
-            mode.saverLook = true
-        }
-        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willExitFullScreenNotification)) { _ in
-            mode.saverLook = false
-        }
         .toolbar(mode.saverLook ? .hidden : .automatic, for: .windowToolbar)
     }
 

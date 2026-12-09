@@ -29,6 +29,10 @@ struct DimApp: App {
                 Button("Add 5 Minutes") { TimerEngine.shared.addFiveMinutes() }
                     .keyboardShortcut("=", modifiers: [.command])
                 Divider()
+                Button("Switch Saver View / App") {
+                    if ViewMode.shared.saverLook { ViewMode.shared.backToApp() } else { ViewMode.shared.saverLook = true }
+                }
+                .keyboardShortcut("l", modifiers: [.command])
                 Button("Start Screen Saver") { TimerEngine.shared.startScreenSaver() }
             }
         }

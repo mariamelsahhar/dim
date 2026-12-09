@@ -6,14 +6,8 @@ final class ViewMode: ObservableObject {
     static let shared = ViewMode()
     @Published var saverLook = false
 
-    /// Back to the normal app (leaving full screen too, if the window is full screen).
-    func backToApp() {
-        if let w = NSApp.keyWindow ?? NSApp.mainWindow, w.styleMask.contains(.fullScreen) {
-            w.toggleFullScreen(nil)       // the exit notification turns saverLook off
-        } else {
-            saverLook = false
-        }
-    }
+    /// Back to the normal app (full screen stays as it is).
+    func backToApp() { saverLook = false }
 }
 
 /// What the dim window shows in full screen: the same layout as dim saver.
@@ -69,7 +63,10 @@ struct FullScreenSaverView: View {
                                 Label("back to app", systemImage: "sidebar.left")
                             }
                             .appleButton()
-                            .padding(24)
+                            // Below the window's title-bar strip: clicks up there move the window
+                            // (or reveal the menu bar in full screen) instead of reaching the button.
+                            .padding(.top, 64)
+                            .padding(.trailing, 28)
                             .transition(.opacity)
                         }
                     }
@@ -89,6 +86,7 @@ struct FullScreenSaverView: View {
                     }
                     Spacer()
                 }
+                .allowsHitTesting(false)   // the hint never blocks clicks
             }
         }
         .ignoresSafeArea()
@@ -222,7 +220,22 @@ struct FullScreenSaverView: View {
                     .foregroundStyle(Theme.focus)
                     .lineLimit(1)
             }
-            .frame(maxWidth: 380 * s, alignment: .leading)
+            // Exactly as wide as the longest line (up to a limit), so the block hugs the
+            // right edge like the screen saver instead of leaving a gap on the right.
+            .frame(width: textWidth(s), alignment: .leading)
         }
+    }
+
+    /// Width of the widest of the three lines, measured with the same fonts, capped.
+    private func textWidth(_ s: CGFloat) -> CGFloat {
+        func w(_ text: String, _ size: CGFloat, _ weight: NSFont.Weight, kern: CGFloat = 0) -> CGFloat {
+            var font = NSFont.systemFont(ofSize: size, weight: weight)
+            if let d = font.fontDescriptor.withDesign(.rounded), let f = NSFont(descriptor: d, size: size) { font = f }
+            return NSAttributedString(string: text, attributes: [.font: font, .kern: kern]).size().width
+        }
+        let widest = max(w(music.state == "paused" ? "paused" : "now playing", 13 * s, .semibold, kern: 1 * s),
+                         w(music.title.lowercased(), 20 * s, .semibold),
+                         w(music.artist.lowercased(), 16 * s, .medium))
+        return min(ceil(widest) + 2, 380 * s)
     }
 }
