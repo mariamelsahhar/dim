@@ -1,0 +1,139 @@
+import Foundation
+import AppKit
+import UniformTypeIdentifiers
+
+/// One finished (or partly finished) focus session.
+struct FocusSession: Codable, Identifiable, Hashable {
+    var id = UUID()
+    var name: String
+    var start: Date
+    var end: Date
+    var seconds: Double
+    /// false = stopped early (skipped, restarted or app quit). Missing in older files = finished.
+    var completed: Bool? = nil
+
+    var isComplete: Bool { completed ?? true }
+}
+
+/// Saves focus sessions to ~/Library/Application Support/dim/history.json.
+final class History: ObservableObject {
+    static let shared = History()
+
+    @Published private(set) var sessions: [FocusSession] = []
+
+    private let fileURL: URL = {
+        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("dim", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir.appendingPathComponent("history.json")
+    }()
+
+    init() { load() }
+
+    func add(_ s: FocusSession) {
+        sessions.append(s)
+        save()
+    }
+
+    func delete(_ s: FocusSession) {
+        sessions.removeAll { $0.id == s.id }
+        save()
+    }
+
+    func clear() {
+        sessions = []
+        save()
+    }
+
+    private func load() {
+        guard let data = try? Data(contentsOf: fileURL) else { return }
+        let dec = JSONDecoder()
+        dec.dateDecodingStrategy = .iso8601
+        sessions = (try? dec.decode([FocusSession].self, from: data)) ?? []
+    }
+
+    private func save() {
+        let enc = JSONEncoder()
+        enc.dateEncodingStrategy = .iso8601
+        if let data = try? enc.encode(sessions) { try? data.write(to: fileURL, options: .atomic) }
+    }
+
+    // MARK: Stats
+
+    func sessions(on day: Date) -> [FocusSession] {
+        let cal = Calendar.current
+        return sessions.filter { cal.isDate($0.end, inSameDayAs: day) }
+    }
+
+    func seconds(on day: Date) -> Double { sessions(on: day).reduce(0) { $0 + $1.seconds } }
+
+    /// Finished (not cut short) focus sessions on a day.
+    func completedCount(on day: Date) -> Int { sessions(on: day).filter { $0.isComplete }.count }
+
+    func seconds(inLast days: Int) -> Double {
+        let cutoff = Calendar.current.date(byAdding: .day, value: -(days - 1),
+                                           to: Calendar.current.startOfDay(for: Date()))!
+        return sessions.filter { $0.end >= cutoff }.reduce(0) { $0 + $1.seconds }
+    }
+
+    func count(inLast days: Int) -> Int {
+        let cutoff = Calendar.current.date(byAdding: .day, value: -(days - 1),
+                                           to: Calendar.current.startOfDay(for: Date()))!
+        return sessions.filter { $0.end >= cutoff }.count
+    }
+
+    /// Days in a row (ending today or yesterday) with at least one focus session.
+    var streak: Int {
+        let cal = Calendar.current
+        var day = cal.startOfDay(for: Date())
+        if sessions(on: day).isEmpty { day = cal.date(byAdding: .day, value: -1, to: day)! }
+        var n = 0
+        while !sessions(on: day).isEmpty {
+            n += 1
+            day = cal.date(byAdding: .day, value: -1, to: day)!
+        }
+        return n
+    }
+
+    /// Total focus time per session name over the last `days` days, biggest first.
+    func byName(inLast days: Int) -> [(String, Double)] {
+        let cutoff = Calendar.current.date(byAdding: .day, value: -(days - 1),
+                                           to: Calendar.current.startOfDay(for: Date()))!
+        var totals: [String: Double] = [:]
+        for s in sessions where s.end >= cutoff {
+            let key = s.name.trimmingCharacters(in: .whitespaces).isEmpty ? "untitled" : s.name.lowercased()
+            totals[key, default: 0] += s.seconds
+        }
+        return totals.sorted { $0.value > $1.value }
+    }
+
+    // MARK: Export
+
+    func exportCSV() {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "focus-sessions.csv"
+        panel.allowedContentTypes = [.commaSeparatedText]
+        NSApp.activate(ignoringOtherApps: true)
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        let f = ISO8601DateFormatter()
+        var lines = ["name,start,end,minutes"]
+        for s in sessions {
+            let name = "\"" + s.name.replacingOccurrences(of: "\"", with: "\"\"") + "\""
+            lines.append("\(name),\(f.string(from: s.start)),\(f.string(from: s.end)),\(Int((s.seconds / 60).rounded()))")
+        }
+        try? lines.joined(separator: "\n").write(to: url, atomically: true, encoding: .utf8)
+    }
+}
+
+func formatDuration(_ seconds: Double) -> String {
+    let m = Int((seconds / 60).rounded())
+    if m < 60 { return "\(m)m" }
+    return m % 60 == 0 ? "\(m / 60)h" : "\(m / 60)h \(m % 60)m"
+}
+
+func formatClock(_ seconds: Double) -> String {
+    let s = max(0, Int(seconds.rounded(.up)))
+    return s >= 3600
+        ? String(format: "%d:%02d:%02d", s / 3600, (s % 3600) / 60, s % 60)
+        : String(format: "%d:%02d", s / 60, s % 60)
+}
