@@ -13,26 +13,26 @@ struct MainView: View {
         ("settings", "settings", "gearshape.fill"),
     ]
 
-    @State private var isFullScreen = false
+    @ObservedObject private var mode = ViewMode.shared
 
     var body: some View {
         ZStack {
             splitView
-            // Full screen = the screen saver look.
-            if isFullScreen {
+            // The screen saver look: on in full screen, or with the "saver view" button.
+            if mode.saverLook {
                 FullScreenSaverView()
                     .transition(.opacity)
                     .zIndex(1)
             }
         }
-        .animation(.easeInOut(duration: 0.35), value: isFullScreen)
+        .animation(.easeInOut(duration: 0.35), value: mode.saverLook)
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willEnterFullScreenNotification)) { _ in
-            isFullScreen = true
+            mode.saverLook = true
         }
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willExitFullScreenNotification)) { _ in
-            isFullScreen = false
+            mode.saverLook = false
         }
-        .toolbar(isFullScreen ? .hidden : .automatic, for: .windowToolbar)
+        .toolbar(mode.saverLook ? .hidden : .automatic, for: .windowToolbar)
     }
 
     private var splitView: some View {
@@ -230,6 +230,9 @@ struct TimerPage: View {
             pill("forward.end.fill", "skip", k, labels, help: "skip to next (⌃⌥→)") { engine.skip() }
             pill("arrow.counterclockwise", "restart", k, labels, help: "restart (⌃⌥R)") { engine.reset() }
             pill("plus", "5 min", k, labels, help: "add 5 minutes") { engine.addFiveMinutes() }
+            pill("sparkles.tv", "saver view", k, labels, help: "show this window like the screen saver") {
+                ViewMode.shared.saverLook = true
+            }
             pill("moon.stars.fill", "screen saver", k, labels, help: "start the screen saver") { engine.startScreenSaver() }
         }
         .fixedSize()

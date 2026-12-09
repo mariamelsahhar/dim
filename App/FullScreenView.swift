@@ -1,6 +1,21 @@
 import SwiftUI
 import AppKit
 
+/// Which look the main window shows: the normal app, or the screen saver look.
+final class ViewMode: ObservableObject {
+    static let shared = ViewMode()
+    @Published var saverLook = false
+
+    /// Back to the normal app (leaving full screen too, if the window is full screen).
+    func backToApp() {
+        if let w = NSApp.keyWindow ?? NSApp.mainWindow, w.styleMask.contains(.fullScreen) {
+            w.toggleFullScreen(nil)       // the exit notification turns saverLook off
+        } else {
+            saverLook = false
+        }
+    }
+}
+
 /// What the dim window shows in full screen: the same layout as dim saver.
 /// Background photo / wallpaper (dimmed), timer bottom-left, song bottom-right.
 struct FullScreenSaverView: View {
@@ -11,6 +26,8 @@ struct FullScreenSaverView: View {
     @AppStorage(Pref.focusColor) private var focusHex = Pref.defaultFocusHex
     @AppStorage(Pref.breakColor) private var breakHex = Pref.defaultBreakHex
     @State private var showHint = true
+    @State private var showBackButton = false
+    @State private var lastMouseMove = Date()
     @FocusState private var focused: Bool
 
     private var accent: Color { engine.phase.isBreak ? Theme.rest : Theme.focus }
@@ -43,10 +60,26 @@ struct FullScreenSaverView: View {
                 .padding(margin)
                 .shadow(color: .black.opacity(0.35), radius: 14 * s)
 
+                // "back to app" button: shows when you move the mouse, hides again after a moment.
+                VStack {
+                    HStack {
+                        Spacer()
+                        if showBackButton {
+                            Button { ViewMode.shared.backToApp() } label: {
+                                Label("back to app", systemImage: "sidebar.left")
+                            }
+                            .appleButton()
+                            .padding(24)
+                            .transition(.opacity)
+                        }
+                    }
+                    Spacer()
+                }
+
                 // Small hint that fades away.
                 VStack {
                     if showHint {
-                        Text("esc to exit full screen")
+                        Text("esc to go back")
                             .font(.system(size: 13, weight: .medium))
                             .foregroundStyle(.white.opacity(0.7))
                             .padding(.horizontal, 14).padding(.vertical, 7)
@@ -71,7 +104,21 @@ struct FullScreenSaverView: View {
                 withAnimation(.easeOut(duration: 0.6)) { showHint = false }
             }
         }
-        .onExitCommand { NSApp.keyWindow?.toggleFullScreen(nil) }   // esc leaves full screen
+        .onExitCommand { ViewMode.shared.backToApp() }   // esc goes back to the app
+        .onContinuousHover { phase in
+            if case .active = phase {
+                lastMouseMove = Date()
+                if !showBackButton { withAnimation(.easeOut(duration: 0.2)) { showBackButton = true } }
+            }
+        }
+        .task {   // hide the button again ~2.5 s after the mouse stops
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(500))
+                if showBackButton && Date().timeIntervalSince(lastMouseMove) > 2.5 {
+                    withAnimation(.easeOut(duration: 0.4)) { showBackButton = false }
+                }
+            }
+        }
         .task {   // keep the song info coming while this is showing
             while !Task.isCancelled {
                 music.wantUpdates()
