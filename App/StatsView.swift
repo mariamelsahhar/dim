@@ -6,6 +6,12 @@ struct StatsView: View {
     @ObservedObject private var engine = TimerEngine.shared
     @State private var range = 7
 
+    // Renaming
+    @State private var renamingSession: FocusSession?
+    @State private var renamingGroup: String?
+    @State private var newName = ""
+    @State private var addingSession = false
+
     private struct DayTotal: Identifiable {
         let day: Date
         let minutes: Double
@@ -17,28 +23,26 @@ struct StatsView: View {
         let today = cal.startOfDay(for: Date())
         return (0..<range).reversed().map { i in
             let d = cal.date(byAdding: .day, value: -i, to: today)!
-            return DayTotal(day: d, minutes: history.seconds(on: d) / 60)
+            let live = cal.isDateInToday(d) ? engine.currentFocusSeconds : 0   // session in progress
+            return DayTotal(day: d, minutes: (history.seconds(on: d) + live) / 60)
         }
     }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
+            VStack(alignment: .leading, spacing: 28) {
                 HStack {
                     Text("your focus").font(Theme.font(24, .semibold))
                     Spacer()
-                    Picker("", selection: $range) {
-                        Text("week").tag(7)
-                        Text("month").tag(30)
-                        Text("year").tag(365)
-                    }
-                    .pickerStyle(.segmented)
-                    .frame(width: 200)
+                    Button { addingSession = true } label: { Label("add session", systemImage: "plus") }
+                        .appleButton()
+                        .help("log a focus session you did earlier")
+                    ChipPicker(selection: $range, options: [(7, "week"), (30, "month"), (365, "year")])
                 }
 
                 HStack(spacing: 12) {
                     tile(formatDuration(engine.todayFocusSeconds), "today")
-                    tile(formatDuration(history.seconds(inLast: range)), range == 7 ? "this week" : range == 30 ? "this month" : "this year")
+                    tile(formatDuration(history.seconds(inLast: range) + engine.currentFocusSeconds), range == 7 ? "this week" : range == 30 ? "this month" : "this year")
                     tile("\(history.count(inLast: range))", "sessions")
                     tile("\(history.streak)", "day streak")
                 }
@@ -61,6 +65,13 @@ struct StatsView: View {
                                 Text(item.0).font(Theme.font(14, .medium))
                                 Spacer()
                                 Text(formatDuration(item.1)).font(Theme.font(14)).foregroundStyle(.secondary)
+                            }
+                            .contentShape(Rectangle())
+                            .contextMenu {
+                                Button("rename all \"\(item.0)\" sessions…") {
+                                    newName = item.0 == "untitled" ? "" : item.0
+                                    renamingGroup = item.0
+                                }
                             }
                         }
                     }
@@ -85,14 +96,32 @@ struct StatsView: View {
                                 .foregroundStyle(Theme.focus)
                         }
                         .padding(.vertical, 4)
+                        .contentShape(Rectangle())
+                        .onTapGesture(count: 2) { newName = s.name; renamingSession = s }
                         .contextMenu {
+                            Button("rename…") { newName = s.name; renamingSession = s }
                             Button("delete", role: .destructive) { history.delete(s) }
                         }
                     }
                 }
             }
-            .padding(24)
+            .padding(.horizontal, 32).padding(.top, 44).padding(.bottom, 32)
         }
+        .alert("rename session", isPresented: Binding(get: { renamingSession != nil },
+                                                      set: { if !$0 { renamingSession = nil } })) {
+            TextField("name", text: $newName)
+            Button("save") { if let s = renamingSession { history.rename(s, to: newName) }; renamingSession = nil }
+            Button("cancel", role: .cancel) { renamingSession = nil }
+        }
+        .alert("rename all \"\(renamingGroup ?? "")\" sessions", isPresented: Binding(get: { renamingGroup != nil },
+                                                      set: { if !$0 { renamingGroup = nil } })) {
+            TextField("new name", text: $newName)
+            Button("rename all") { if let g = renamingGroup { history.renameAll(from: g, to: newName) }; renamingGroup = nil }
+            Button("cancel", role: .cancel) { renamingGroup = nil }
+        } message: {
+            Text("every session with this name will be renamed. use an existing name to merge them.")
+        }
+        .sheet(isPresented: $addingSession) { AddSessionSheet() }
         .frame(minWidth: 480, minHeight: 500)
         .background(AppBackground())
         .environment(\.colorScheme, .dark)
@@ -105,6 +134,62 @@ struct StatsView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
-        .background(RoundedRectangle(cornerRadius: 12).fill(Color.white.opacity(0.06)))
+        .glassCard(12)
+    }
+}
+
+/// Log a focus session you did earlier (e.g. before you had dim open).
+struct AddSessionSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = TimerEngine.shared.sessionName
+    @State private var minutes = 90
+    @State private var endedAt = Date()
+    @State private var finished = true
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            Text("add a past session").font(Theme.font(18, .semibold))
+
+            Form {
+                TextField("name", text: $name, prompt: Text("what were you working on?"))
+                HStack {
+                    Text("length")
+                    Spacer()
+                    TextField("", value: $minutes, format: .number)
+                        .multilineTextAlignment(.trailing)
+                        .frame(width: 60)
+                    Text("min").foregroundStyle(.secondary)
+                    Stepper("", value: $minutes, in: 1...600, step: 5).labelsHidden()
+                }
+                DatePicker("ended at", selection: $endedAt, in: ...Date(),
+                           displayedComponents: [.date, .hourAndMinute])
+                Toggle("finished the whole session", isOn: $finished)
+            }
+            .formStyle(.grouped)
+            .scrollContentBackground(.hidden)
+
+            HStack {
+                Spacer()
+                Button("cancel") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                    .appleButton()
+                Button("add") {
+                    let secs = Double(max(1, minutes)) * 60
+                    History.shared.add(FocusSession(name: name.trimmingCharacters(in: .whitespaces),
+                                                    start: endedAt.addingTimeInterval(-secs),
+                                                    end: endedAt, seconds: secs, completed: finished))
+                    dismiss()
+                }
+                .keyboardShortcut(.defaultAction)
+                .buttonStyle(.borderedProminent)
+                .buttonBorderShape(.capsule)
+                .controlSize(.large)
+                .tint(Theme.focus)
+                .foregroundStyle(.black)
+            }
+        }
+        .padding(24)
+        .frame(width: 420)
+        .environment(\.colorScheme, .dark)
     }
 }

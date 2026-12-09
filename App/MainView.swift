@@ -15,14 +15,22 @@ struct MainView: View {
 
     var body: some View {
         NavigationSplitView {
-            List(selection: Binding(get: { Optional(tab) }, set: { tab = $0 ?? "timer" })) {
-                ForEach(items, id: \.id) { item in
-                    Label(item.title, systemImage: item.icon)
-                        .font(Theme.font(14, .medium))
-                        .tag(Optional(item.id))
+            // Our own sidebar rows, so the selection and icons use your colours (a List always
+            // uses the system blue). Drag the divider to make the sidebar wider or narrower.
+            // Drag it narrow enough and it turns into icons only.
+            GeometryReader { g in
+                let iconsOnly = g.size.width < 120
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 4) {
+                        ForEach(items, id: \.id) { item in
+                            sidebarRow(item.id, item.title, item.icon, iconsOnly: iconsOnly)
+                        }
+                    }
+                    .padding(.horizontal, iconsOnly ? 8 : 10)
+                    .padding(.top, 6)
                 }
             }
-            .navigationSplitViewColumnWidth(min: 170, ideal: 190, max: 220)
+            .navigationSplitViewColumnWidth(min: 60, ideal: 200, max: 380)
         } detail: {
             switch tab {
             case "stats": StatsView()
@@ -32,8 +40,37 @@ struct MainView: View {
             }
         }
         .frame(minWidth: 560, minHeight: 420)
+        .toolbar(removing: .title)
+        .toolbarBackground(.hidden, for: .windowToolbar)
         .environment(\.colorScheme, .dark)
         .tint(Theme.focus)
+    }
+
+    private func sidebarRow(_ id: String, _ title: String, _ icon: String, iconsOnly: Bool) -> some View {
+        let on = tab == id
+        return Button { tab = id } label: {
+            HStack(spacing: 10) {
+                if iconsOnly { Spacer(minLength: 0) }
+                Image(systemName: icon)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(on ? Color.black.opacity(0.8) : Theme.focus)
+                    .frame(width: 22)
+                if !iconsOnly {
+                    Text(title)
+                        .font(Theme.font(14, on ? .semibold : .medium))
+                        .foregroundStyle(on ? Color.black : Color.primary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, iconsOnly ? 4 : 10).padding(.vertical, 8)
+            .background(RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .fill(on ? Theme.focus : Color.clear))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(title)
+        .animation(.easeOut(duration: 0.12), value: tab)
     }
 }
 
@@ -55,12 +92,15 @@ struct TimerPage: View {
     var body: some View {
         GeometryReader { g in
             // k scales everything with the window; compact switches to a stacked layout.
-            let k = min(1.25, max(0.55, min(g.size.width / 860, g.size.height / 560)))
+            // Sized so a normal window is full size; only shrinks a little in small windows.
+            let k = min(1.4, max(0.85, min(g.size.width / 640, g.size.height / 430)))
             let compact = g.size.width < 700
 
             ZStack {
                 AppBackground()
 
+                // Scrolls when the window is too short to fit everything (e.g. the music card).
+                ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 18 * k) {
                     if compact {
                         VStack(alignment: .leading, spacing: 12 * k) {
@@ -70,7 +110,7 @@ struct TimerPage: View {
                     } else {
                         HStack(alignment: .top) {
                             nameField(k).frame(maxWidth: 420)
-                            Spacer(minLength: 16)
+                            Spacer(minLength: 24)
                             todayCard(k, horizontal: false)
                         }
                     }
@@ -83,15 +123,25 @@ struct TimerPage: View {
                     } else {
                         HStack(alignment: .bottom) {
                             timerBlock(k)
-                            Spacer(minLength: 16)
+                            Spacer(minLength: 24)
                             if music.isActive { musicBlock(k) }
                         }
                     }
                 }
-                .padding(36 * k)
+                .padding(.horizontal, 40 * k).padding(.top, 44).padding(.bottom, 36 * k)
+                // At least as tall as the window, so the timer still sits at the bottom when there's room.
+                .frame(minHeight: g.size.height, alignment: .top)
+                }
+                .scrollIndicators(.automatic)
             }
         }
         .onAppear { look.reload() }
+        .task {   // while the timer page is showing, keep the song info coming
+            while !Task.isCancelled {
+                music.wantUpdates()
+                try? await Task.sleep(for: .seconds(5))
+            }
+        }
     }
 
     private func nameField(_ k: CGFloat) -> some View {
@@ -99,7 +149,7 @@ struct TimerPage: View {
             .textFieldStyle(.plain)
             .font(Theme.font(20 * k, .medium))
             .padding(.horizontal, 16 * k).padding(.vertical, 11 * k)
-            .background(RoundedRectangle(cornerRadius: 14 * k).fill(.black.opacity(0.35)))
+            .glassCard(14 * k)
     }
 
     private func timerBlock(_ k: CGFloat) -> some View {
@@ -123,7 +173,7 @@ struct TimerPage: View {
             ProgressLine(progress: engine.progress, color: accent)
                 .frame(width: 320 * k, height: max(3, 4 * k))
             Text(engine.nextText).font(Theme.font(14 * k, .medium)).foregroundStyle(.white.opacity(0.6))
-                .padding(.bottom, 8 * k)
+                .padding(.bottom, 14 * k)
 
             // Full buttons when there's room, icons only when there isn't.
             ViewThatFits(in: .horizontal) {
@@ -135,7 +185,7 @@ struct TimerPage: View {
     }
 
     private func controls(_ k: CGFloat, labels: Bool) -> some View {
-        HStack(spacing: 12 * k) {
+        HStack(spacing: 10) {
             Button { engine.toggle() } label: {
                 Group {
                     if labels {
@@ -145,12 +195,14 @@ struct TimerPage: View {
                         Image(systemName: engine.isRunning ? "pause.fill" : "play.fill")
                     }
                 }
-                .font(Theme.font(15 * k, .semibold))
+                .font(Theme.font(14, .semibold))
                 .foregroundStyle(.black)
-                .padding(.horizontal, 22 * k).padding(.vertical, 12 * k)
-                .background(Capsule().fill(accent))
+                .padding(.horizontal, 6)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.borderedProminent)
+            .buttonBorderShape(.capsule)
+            .controlSize(.extraLarge)
+            .tint(accent)
             .help("start / pause (⌘↩ here, ⌃⌥P anywhere)")
 
             pill("forward.end.fill", "skip", k, labels, help: "skip to next (⌃⌥→)") { engine.skip() }
@@ -192,7 +244,7 @@ struct TimerPage: View {
             }
         }
         .padding(16 * k)
-        .background(RoundedRectangle(cornerRadius: 16 * k).fill(.black.opacity(0.35)))
+        .glassCard(16 * k)
     }
 
     private func musicBlock(_ k: CGFloat) -> some View {
@@ -219,21 +271,18 @@ struct TimerPage: View {
             .frame(maxWidth: 220 * k, alignment: .leading)
         }
         .padding(14 * k)
-        .background(RoundedRectangle(cornerRadius: 16 * k).fill(.black.opacity(0.35)))
+        .glassCard(16 * k)
     }
 
     private func pill(_ icon: String, _ title: String, _ k: CGFloat, _ labels: Bool,
                       help: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Group {
-                if labels { Label(title, systemImage: icon) } else { Image(systemName: icon) }
-            }
-            .font(Theme.font(13 * k, .semibold))
-            .foregroundStyle(.white.opacity(0.9))
-            .padding(.horizontal, (labels ? 14 : 12) * k).padding(.vertical, 10 * k)
-            .background(Capsule().fill(.black.opacity(0.35)))
+            if labels { Label(title, systemImage: icon) } else { Image(systemName: icon) }
         }
-        .buttonStyle(.plain)
+        .font(Theme.font(13, .medium))
+        .buttonStyle(.bordered)
+        .buttonBorderShape(.capsule)
+        .controlSize(.extraLarge)
         .help(help)
     }
 }
@@ -250,7 +299,7 @@ struct AppearancePage: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 26) {
+            VStack(alignment: .leading, spacing: 32) {
                 Text("appearance").font(Theme.font(24, .semibold))
 
                 // Live preview
@@ -260,35 +309,34 @@ struct AppearancePage: View {
                     .frame(height: 300)
 
                 section("background") {
-                    Picker("", selection: Binding(
+                    ChipPicker(selection: Binding(
                         get: { source },
-                        set: { new in new == "photo" ? look.choosePhoto() : look.useWallpaper() })) {
-                        Text("desktop wallpaper").tag("wallpaper")
-                        Text("my own photo").tag("photo")
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .frame(width: 320)
+                        set: { new in
+                            if new == "photo" { look.choosePhoto() } else { look.useWallpaper() }
+                        }),
+                        options: [("wallpaper", "desktop wallpaper"), ("photo", "my own photo")])
 
-                    HStack {
+                    HStack(spacing: 12) {
                         Button(source == "photo" ? "choose a different photo…" : "choose a photo…") { look.choosePhoto() }
+                            .appleButton()
                         if source == "wallpaper" {
                             Button("refresh wallpaper") { look.changed() }
+                                .appleButton()
                         }
                     }
                     if let e = look.errorMessage { Text(e).font(.caption).foregroundStyle(.red) }
 
-                    HStack {
-                        Text("darken").frame(width: 60, alignment: .leading)
+                    HStack(spacing: 12) {
+                        Text("darken").font(Theme.font(13, .medium)).frame(width: 60, alignment: .leading)
                         Slider(value: $dim, in: 0...0.8)
                             .frame(width: 260)
                             .onChange(of: dim) { _, _ in TimerEngine.shared.broadcast() }
-                        Text("\(Int(dim * 100))%").monospacedDigit().foregroundStyle(.secondary)
+                        Text("\(Int(dim * 100))%").font(Theme.font(13)).monospacedDigit().foregroundStyle(.secondary)
                     }
                 }
 
                 section("colours") {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 12)], alignment: .leading, spacing: 12) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 14)], alignment: .leading, spacing: 14) {
                         ForEach(Palette.all) { p in
                             Button { setColours(p.focus, p.rest) } label: {
                                 VStack(spacing: 6) {
@@ -298,32 +346,28 @@ struct AppearancePage: View {
                                     }
                                     Text(p.name).font(Theme.font(12, .medium))
                                 }
-                                .padding(10)
+                                .padding(.vertical, 12)
                                 .frame(maxWidth: .infinity)
-                                .background(RoundedRectangle(cornerRadius: 12).fill(Color.white.opacity(
-                                    focusHex == p.focus && breakHex == p.rest ? 0.16 : 0.06)))
+                                .glassCard(12)
+                                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .strokeBorder(Theme.focus, lineWidth: focusHex == p.focus && breakHex == p.rest ? 2 : 0))
                             }
                             .buttonStyle(.plain)
                         }
                     }
                     .frame(maxWidth: 560)
 
-                    HStack(spacing: 24) {
-                        ColorPicker("focus colour", selection: colourBinding($focusHex), supportsOpacity: false)
-                        ColorPicker("break colour", selection: colourBinding($breakHex), supportsOpacity: false)
+                    HStack(spacing: 22) {
+                        colourWell("focus", $focusHex)
+                        colourWell("break", $breakHex)
                         Button("reset") { setColours(Pref.defaultFocusHex, Pref.defaultBreakHex) }
+                            .appleButton()
                     }
                 }
 
                 section("app window") {
-                    Picker("", selection: $appStyle) {
-                        Text("glow in my colours").tag("glow")
-                        Text("black").tag("black")
-                        Text("photo").tag("photo")
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .frame(width: 360)
+                    ChipPicker(selection: $appStyle,
+                               options: [("glow", "glow in my colours"), ("black", "black"), ("photo", "photo")])
                     Text("what's behind this app. the screen saver always uses the photo / wallpaper above.")
                         .font(Theme.font(12)).foregroundStyle(.secondary)
                 }
@@ -331,11 +375,21 @@ struct AppearancePage: View {
                 Text("the screen saver uses these colours too.")
                     .font(Theme.font(12)).foregroundStyle(.secondary)
             }
-            .padding(28)
+            .padding(.horizontal, 32).padding(.top, 44).padding(.bottom, 32)
+            .frame(maxWidth: 760, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .background(AppBackground())
         .onAppear { look.reload() }
+    }
+
+    /// Round colour swatch with a label; clicking opens the system colour picker.
+    private func colourWell(_ title: String, _ hex: Binding<String>) -> some View {
+        HStack(spacing: 8) {
+            ColorPicker("", selection: colourBinding(hex), supportsOpacity: false)
+                .labelsHidden()
+            Text(title).font(Theme.font(13, .medium))
+        }
     }
 
     private func setColours(_ f: String, _ r: String) {
@@ -350,8 +404,8 @@ struct AppearancePage: View {
     }
 
     private func section<C: View>(_ title: String, @ViewBuilder _ content: () -> C) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(title).font(Theme.font(14, .semibold)).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 14) {
+            Text(title).font(Theme.font(13, .semibold)).foregroundStyle(.secondary)
             content()
         }
     }
@@ -485,5 +539,25 @@ struct GlowBackground: View {
                                startRadius: 0, endRadius: max(w, h) * 0.55)
             }
         }
+    }
+}
+
+// MARK: - Shared controls (same soft, rounded look everywhere)
+
+/// Native segmented control, sized to its labels.
+struct ChipPicker<T: Hashable>: View {
+    @Binding var selection: T
+    let options: [(T, String)]
+
+    var body: some View {
+        Picker("", selection: $selection) {
+            ForEach(options.indices, id: \.self) { i in
+                Text(options[i].1).tag(options[i].0)
+            }
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .controlSize(.large)
+        .fixedSize()
     }
 }

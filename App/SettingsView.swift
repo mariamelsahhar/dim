@@ -16,6 +16,10 @@ struct SettingsView: View {
     @AppStorage(Pref.showTimeInMenuBar) private var showTime = true
     @AppStorage(Pref.dailyGoal) private var dailyGoal = 3
     @AppStorage(Pref.hotkeysEnabled) private var hotkeys = true
+    @AppStorage(Pref.menuScale) private var menuScale = 1.0
+    @AppStorage(Pref.colorMenuIcon) private var colorMenuIcon = true
+    @AppStorage(Pref.keepScreenOn) private var keepScreenOn = true
+    @AppStorage(Pref.keepScreenOnMinutes) private var keepScreenOnMinutes = 30
     @AppStorage(Pref.idleSaverEnabled) private var idleSaver = true
     @AppStorage(Pref.idleSaverMinutes) private var idleMinutes = 5
 
@@ -37,13 +41,17 @@ struct SettingsView: View {
                     }
                 }
                 if longEvery > 0 { minutesRow("long break length", $longBreak) }
-                HStack {
+                HStack(spacing: 8) {
                     Text("presets").foregroundStyle(.secondary)
                     Spacer()
                     Button("90 / 30") { focus = 90; shortBreak = 30 }
+                        .appleButton()
                     Button("90 / 20") { focus = 90; shortBreak = 20 }
+                        .appleButton()
                     Button("45 / 15") { focus = 45; shortBreak = 15 }
+                        .appleButton()
                     Button("25 / 5") { focus = 25; shortBreak = 5 }
+                        .appleButton()
                 }
                 Text("changes apply to the next timer you start")
                     .font(.caption).foregroundStyle(.secondary)
@@ -55,6 +63,14 @@ struct SettingsView: View {
                     Stepper(value: $idleMinutes, in: 1...120) {
                         HStack { Text("after"); Spacer(); Text("\(idleMinutes) min").foregroundStyle(.secondary) }
                     }
+                    Text(idleSummary)
+                        .font(.caption).foregroundStyle(Theme.focus)
+                    Toggle("keep the screen on while dim saver shows", isOn: $keepScreenOn)
+                    if keepScreenOn {
+                        Stepper(value: $keepScreenOnMinutes, in: 5...240, step: 5) {
+                            HStack { Text("for up to"); Spacer(); Text("\(keepScreenOnMinutes) min").foregroundStyle(.secondary) }
+                        }
+                    }
                     Text("macOS's own idle timer shows Apple's screen saver instead of dim saver. Set \"Start Screen Saver when inactive\" to Never (or longer than this) so dim starts the right one. dim won't start it while a video or call is keeping the screen on.")
                         .font(.caption).foregroundStyle(.secondary)
                     Button("open Lock Screen settings") {
@@ -62,6 +78,7 @@ struct SettingsView: View {
                             NSWorkspace.shared.open(url)
                         }
                     }
+                    .appleButton()
                 }
             }
 
@@ -92,6 +109,16 @@ struct SettingsView: View {
 
             Section("menu bar & shortcuts") {
                 Toggle("show time in the menu bar", isOn: $showTime)
+                Toggle("colour the menu bar icon with my colours", isOn: $colorMenuIcon)
+                HStack(spacing: 12) {
+                    Text("menu bar panel size")
+                    Spacer()
+                    Image(systemName: "textformat.size.smaller").foregroundStyle(.secondary)
+                    Slider(value: $menuScale, in: 0.8...1.6, step: 0.1).frame(width: 180)
+                    Image(systemName: "textformat.size.larger").foregroundStyle(.secondary)
+                    Text("\(Int((menuScale * 100).rounded()))%").monospacedDigit()
+                        .foregroundStyle(.secondary).frame(width: 44, alignment: .trailing)
+                }
                 Toggle("keyboard shortcuts (work in any app)", isOn: $hotkeys)
                     .onChange(of: hotkeys) { _, on in HotKeys.setEnabled(on) }
                 if hotkeys {
@@ -111,13 +138,16 @@ struct SettingsView: View {
             Section("data") {
                 HStack {
                     Button("export sessions (csv)") { History.shared.exportCSV() }
+                        .appleButton()
                     Spacer()
                     Button("clear history", role: .destructive) { confirmClear = true }
+                        .appleButton()
                 }
             }
         }
         .formStyle(.grouped)
         .scrollContentBackground(.hidden)
+        .font(Theme.font(13))
         .frame(maxWidth: 620)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(AppBackground())
@@ -125,6 +155,21 @@ struct SettingsView: View {
                             isPresented: $confirmClear) {
             Button("delete everything", role: .destructive) { History.shared.clear() }
         }
+    }
+
+    /// e.g. "dim saver starts after 2 min 40 s (your display turns off at 3 min)".
+    private var idleSummary: String {
+        let il = IdleLauncher.shared
+        let secs = Int(il.effectiveLimit)
+        let when = secs % 60 == 0 ? "\(secs / 60) min" : "\(secs / 60) min \(secs % 60) s"
+        var why: [String] = []
+        if let ds = il.displaySleepSeconds, ds - 20 < Double(idleMinutes * 60) {
+            why.append("your display turns off at \(Int(ds / 60)) min")
+        }
+        if let ss = il.systemSaverSeconds, ss - 20 < Double(idleMinutes * 60) {
+            why.append("macOS starts its screen saver at \(Int(ss / 60)) min")
+        }
+        return "dim saver starts after \(when)" + (why.isEmpty ? "" : " (\(why.joined(separator: ", ")))")
     }
 
     private func minutesRow(_ title: String, _ value: Binding<Int>) -> some View {

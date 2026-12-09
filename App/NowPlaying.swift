@@ -44,6 +44,13 @@ final class NowPlaying: NSObject, ObservableObject {
         }
     }
 
+    /// Tell the helper something is showing the song, so it keeps it up to date.
+    func wantUpdates() {
+        DistributedNotificationCenter.default().postNotificationName(
+            Notification.Name("com.mariam.dim.wantNowPlaying"),
+            object: nil, userInfo: nil, deliverImmediately: true)
+    }
+
     // MARK: Controls (macOS asks once for permission to control Spotify)
 
     func playPause() { run("playpause") }

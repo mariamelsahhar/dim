@@ -93,7 +93,18 @@ final class DimSaverView: ScreenSaverView {
         // (after being idle) the view can be created well before it's shown.
         requestWallpaper()
         requestState()
+        wantNowPlaying()
         NSLog("dim saver: start (preview=%d, cachedBackground=%d)", isPreview ? 1 : 0, wallpaper == nil ? 0 : 1)
+    }
+
+    private var lastWantNowPlaying = Date.distantPast
+
+    /// Tell the helper we're showing the song, so it keeps asking Spotify.
+    private func wantNowPlaying() {
+        lastWantNowPlaying = Date()
+        DistributedNotificationCenter.default().postNotificationName(
+            NSNotification.Name("com.mariam.dim.wantNowPlaying"),
+            object: nil, userInfo: nil, deliverImmediately: true)
     }
 
     private func requestState() {
@@ -148,8 +159,28 @@ final class DimSaverView: ScreenSaverView {
                 self.artwork = nil
                 self.loadArtwork(url)
             }
+            self.saveSongCache()
             self.needsDisplay = true
         }
+    }
+
+    // MARK: Song cache (so the song shows instantly next time)
+
+    private var artworkCacheURL: URL? { cacheURL?.deletingLastPathComponent().appendingPathComponent("artwork.jpg") }
+
+    private func saveSongCache() {
+        let d = DimSaverView.defaults
+        d?.set(["state": state, "title": title, "artist": artist, "artworkURL": artworkURL], forKey: "lastSong")
+        d?.synchronize()
+    }
+
+    private func loadSongCache() {
+        guard let song = DimSaverView.defaults?.dictionary(forKey: "lastSong") as? [String: String] else { return }
+        state = song["state"] ?? "notrunning"
+        title = song["title"] ?? ""
+        artist = song["artist"] ?? ""
+        artworkURL = song["artworkURL"] ?? ""
+        if let u = artworkCacheURL, let img = NSImage(contentsOf: u) { artwork = img }
     }
 
     private func loadArtwork(_ urlString: String) {
@@ -160,6 +191,7 @@ final class DimSaverView: ScreenSaverView {
                 if self.artworkURL == urlString {
                     self.artwork = img
                     self.needsDisplay = true
+                    if let u = self.artworkCacheURL { try? data.write(to: u, options: .atomic) }
                 }
             }
         }.resume()
@@ -175,6 +207,7 @@ final class DimSaverView: ScreenSaverView {
         if Date().timeIntervalSince(appStateReceived) > 3, Date().timeIntervalSince(lastStateRequest) > 3 {
             requestState()
         }
+        if Date().timeIntervalSince(lastWantNowPlaying) > 5 { wantNowPlaying() }
         needsDisplay = true
     }
 
@@ -322,6 +355,7 @@ final class DimSaverView: ScreenSaverView {
     }
 
     private func loadCachedLook() {
+        loadSongCache()
         if let url = cacheURL, let img = NSImage(contentsOf: url) { wallpaper = img }
         let d = DimSaverView.defaults
         if let h = d?.string(forKey: "focusHex"), let c = NSColor(hex: h) { focusColor = c }

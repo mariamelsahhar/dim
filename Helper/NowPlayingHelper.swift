@@ -3,7 +3,8 @@ import AppKit
 import QuickLookThumbnailing
 
 // Small background helper (runs as a LaunchAgent).
-// 1. Every 2 seconds it asks Spotify what's playing and broadcasts it.
+// 1. While the screen saver / dim window / menu bar panel is showing, it asks Spotify what's
+//    playing every 2 seconds and broadcasts it. Otherwise it stays idle.
 //    It never launches Spotify: it only asks when Spotify is already open.
 // 2. When the screen saver asks, it sends a copy of the current desktop wallpaper
 //    (the screen saver itself isn't allowed to read wallpaper files).
@@ -11,6 +12,7 @@ import QuickLookThumbnailing
 _ = NSApplication.shared   // needed so NSScreen / NSWorkspace work in a plain tool
 
 let dnc = DistributedNotificationCenter.default()
+var lastTick = Date.distantPast   // when we last asked Spotify
 
 // MARK: Spotify
 
@@ -25,6 +27,7 @@ let script = NSAppleScript(source: source)!
 let keys = ["state", "title", "artist", "album", "artworkURL", "trackID"]
 
 func tick() {
+    lastTick = Date()
     var info: [String: String] = ["state": "notrunning"]
     let running = NSWorkspace.shared.runningApplications.contains { $0.bundleIdentifier == "com.spotify.client" }
     if running {
@@ -124,6 +127,31 @@ dnc.addObserver(wallpaperRequests, selector: #selector(WallpaperRequests.handle(
                 name: Notification.Name("com.mariam.dim.requestWallpaper"),
                 object: nil, suspensionBehavior: .deliverImmediately)
 
-Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { _ in tick() }
-tick()
+// Only ask Spotify while something is actually showing the song: the screen saver, the
+// dim window or the menu bar panel each say "I'm showing it" every few seconds.
+// The rest of the time this helper does nothing.
+var lastWanted = Date.distantPast
+var wanted: Bool { Date().timeIntervalSince(lastWanted) < 12 }
+
+final class Listener: NSObject {
+    @objc func wantNowPlaying(_ note: Notification) {
+        DispatchQueue.main.async {
+            lastWanted = Date()
+            // Answer straight away (the screen saver may have just opened), unless we just did.
+            if Date().timeIntervalSince(lastTick) > 0.5 { tick() }
+        }
+    }
+    @objc func spotifyChanged(_ note: Notification) {
+        DispatchQueue.main.async { if wanted { tick() } }   // new song → fresh album art now
+    }
+}
+let listener = Listener()
+dnc.addObserver(listener, selector: #selector(Listener.wantNowPlaying(_:)),
+                name: Notification.Name("com.mariam.dim.wantNowPlaying"),
+                object: nil, suspensionBehavior: .deliverImmediately)
+dnc.addObserver(listener, selector: #selector(Listener.spotifyChanged(_:)),
+                name: Notification.Name("com.spotify.client.PlaybackStateChanged"),
+                object: nil, suspensionBehavior: .deliverImmediately)
+
+Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { _ in if wanted { tick() } }
 RunLoop.main.run()

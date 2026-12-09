@@ -38,6 +38,7 @@ final class TimerEngine: NSObject, ObservableObject {
 
     private override init() {
         super.init()
+        recoverUnsavedFocus()
         remaining = duration(for: .focus)
         round = History.shared.completedCount(on: Date()) + 1
 
@@ -45,6 +46,7 @@ final class TimerEngine: NSObject, ObservableObject {
         NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification,
                                                object: nil, queue: .main) { [weak self] _ in
             guard let self = self else { return }
+            self.objectWillChange.send()   // e.g. new colours → menu bar icon redraws right away
             if !self.isRunning && self.phaseStartedAt == nil {
                 let d = self.duration(for: self.phase)
                 if d != self.remaining { self.remaining = d; self.broadcast() }
@@ -120,6 +122,7 @@ final class TimerEngine: NSObject, ObservableObject {
         extraSeconds = 0
         phaseStartedAt = nil
         focusedSecondsThisPhase = 0
+        clearCheckpoint()
         broadcast()
     }
 
@@ -143,6 +146,7 @@ final class TimerEngine: NSObject, ObservableObject {
             remaining = max(0, end.timeIntervalSinceNow)
             if remaining <= 0 { finish(); return }
         }
+        checkpointIfNeeded()
         // New day: round counter starts over.
         let todayCount = History.shared.completedCount(on: Date())
         if phase == .focus && !isRunning && phaseStartedAt == nil && round != todayCount + 1 {
@@ -171,7 +175,37 @@ final class TimerEngine: NSObject, ObservableObject {
         advance(fromFinish: true)
     }
 
+    // MARK: Crash safety
+
+    private static let checkpointKey = "focusCheckpoint"
+    private var lastCheckpoint = Date.distantPast
+
+    /// Every 30 s during a focus session, note how far you've got. If dim quits unexpectedly
+    /// (crash, restart, battery dies) that time is saved as an unfinished session next launch.
+    private func checkpointIfNeeded() {
+        guard phase == .focus, isRunning, Date().timeIntervalSince(lastCheckpoint) >= 30 else { return }
+        lastCheckpoint = Date()
+        defaults.set(["seconds": currentFocusSeconds,
+                      "start": (phaseStartedAt ?? Date()).timeIntervalSince1970,
+                      "end": Date().timeIntervalSince1970,
+                      "name": sessionName], forKey: Self.checkpointKey)
+    }
+
+    private func clearCheckpoint() { defaults.removeObject(forKey: Self.checkpointKey) }
+
+    private func recoverUnsavedFocus() {
+        guard let c = defaults.dictionary(forKey: Self.checkpointKey) else { return }
+        clearCheckpoint()
+        let secs = c["seconds"] as? Double ?? 0
+        guard secs >= 60 else { return }
+        let start = Date(timeIntervalSince1970: c["start"] as? Double ?? Date().timeIntervalSince1970 - secs)
+        let end = Date(timeIntervalSince1970: c["end"] as? Double ?? Date().timeIntervalSince1970)
+        History.shared.add(FocusSession(name: c["name"] as? String ?? "", start: start, end: end,
+                                        seconds: secs, completed: false))
+    }
+
     private func logFocus(seconds: Double, completed: Bool) {
+        clearCheckpoint()
         let end = Date()
         History.shared.add(FocusSession(name: sessionName, start: phaseStartedAt ?? end.addingTimeInterval(-seconds),
                                         end: end, seconds: seconds, completed: completed))
@@ -204,6 +238,7 @@ final class TimerEngine: NSObject, ObservableObject {
             round = History.shared.completedCount(on: Date()) + 1
         }
         if next == .longBreak { completedFocusInCycle = 0 }
+        clearCheckpoint()
         phase = next
         remaining = duration(for: next)
         extraSeconds = 0

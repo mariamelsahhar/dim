@@ -24,6 +24,10 @@ enum Pref {
     static let mainTab = "mainTab"
     static let idleSaverEnabled = "idleSaverEnabled"
     static let appBackground = "appBackground"        // "glow", "black" or "photo"
+    static let menuScale = "menuScale"                // size of the menu bar panel (1 = normal)
+    static let colorMenuIcon = "colorMenuIcon"        // tint the menu bar icon with your colours
+    static let keepScreenOn = "keepScreenOn"          // keep the display on while dim saver shows
+    static let keepScreenOnMinutes = "keepScreenOnMinutes"
     static let idleSaverMinutes = "idleSaverMinutes"
 
     static let defaultFocusHex = "#F2D4ED"
@@ -51,6 +55,10 @@ enum Pref {
             mainTab: "timer",
             idleSaverEnabled: true,
             appBackground: "glow",
+            menuScale: 1.0,
+            colorMenuIcon: true,
+            keepScreenOn: true,
+            keepScreenOnMinutes: 30,
             idleSaverMinutes: 5,
         ])
     }
@@ -73,8 +81,27 @@ enum Theme {
     }
     static let panel = Color(white: 0.11)
 
+    /// SF Pro (Apple's system font) for interface text.
     static func font(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
-        .system(size: size, weight: weight, design: .rounded)
+        .system(size: size, weight: weight)
+    }
+}
+
+extension View {
+    /// Frosted-glass card, like Apple's own widgets and panels.
+    func glassCard(_ radius: CGFloat = 14) -> some View {
+        self
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.08)))
+    }
+
+    /// Standard Mac capsule button.
+    func appleButton() -> some View {
+        self
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.capsule)
+            .controlSize(.large)
     }
 }
 

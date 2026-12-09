@@ -1,128 +1,228 @@
-# dim
+<div align="center">
 
-A focus timer for macOS that lives in your Dock and menu bar, plus a matching screen saver.
+# ✦ dim
 
-- **dim** (the app): focus / break timer with session names, stats, Spotify controls, colour themes and global shortcuts.
-- **dim saver** (the screen saver): shows the timer and what's playing in Spotify on top of your wallpaper or a photo you pick, in your colours.
+**A calm focus timer for your Mac, and a screen saver that keeps the timer on screen while you're away.**
 
-Built with Swift, SwiftUI and AppKit. No Xcode project; everything is compiled with `swiftc` by one script.
+Focus · break · repeat, with your music, your colours and your wallpaper.
+
+</div>
+
+---
+
+## What it is
+
+dim is three small pieces that work together:
+
+| Piece | What it does |
+| --- | --- |
+| **dim** (app) | The focus timer. Lives in your Dock and menu bar. Start, pause, skip, name your sessions, see your stats, pick your colours. |
+| **dim saver** (screen saver) | Shows the timer and the song playing in Spotify, on top of your wallpaper or a photo you choose. |
+| **dim-helper** (background helper) | Runs quietly in the background. Reads what Spotify is playing and your wallpaper, and passes them to the screen saver. |
+
+---
+
+## What you need
+
+Have these ready before installing:
+
+- [ ] **A Mac on macOS 15 (Sequoia) or newer.** Check  → About This Mac.
+- [ ] **Apple's developer tools**, which provide the Swift compiler. Install them once with:
+  ```bash
+  xcode-select --install
+  ```
+  If you already have Xcode, you're set.
+- [ ] **The Spotify desktop app** (optional, only for "now playing" and the music buttons).
+
+There's nothing else to download: no Xcode project, no packages, no account.
 
 ---
 
 ## Install
 
-Requirements: macOS 15 or newer, and Apple's command line tools (`xcode-select --install`) or Xcode.
-
 ```bash
+git clone <this repo> ~/src/dim     # or put the folder anywhere you like
+cd ~/src/dim
 bash install.sh
 ```
 
-This builds everything into `build/` and installs:
+The script builds everything and installs:
 
 | What | Where |
 | --- | --- |
-| dim app | `~/Applications/dim.app` |
+| the dim app | `~/Applications/dim.app` |
 | dim saver | `~/Library/Screen Savers/dim saver.saver` |
-| background helper | `~/Library/Application Support/dim/dim-helper` (runs as a LaunchAgent) |
+| dim-helper | `~/Library/Application Support/dim/dim-helper` (starts automatically at login) |
 
-Then:
-
-1. Pick **dim saver** in System Settings → Screen Saver.
-2. When macOS asks whether dim / dim-helper may control **Spotify**, click **Allow**. That's needed for the song info and the play/pause/skip buttons.
-3. Optional: in dim → Settings, turn on **open at login**.
-
-To remove everything (your history is kept):
-
-```bash
-bash uninstall.sh
-```
+It then opens dim. Run `bash install.sh` again any time you change the code; it rebuilds and replaces everything, and your history and settings are kept.
 
 ---
 
-## Using it
+## First-time setup checklist
 
-### Timer
+These are one-time steps so everything works, especially the screen saver.
 
-- Focus and break lengths are adjustable (default **90 / 30**), with presets for 90/30, 90/20, 45/15 and 25/5.
-- There's an optional long break after every *n* focus sessions.
-- Breaks and focus can each start automatically.
-- **Unfinished sessions still count.** If you skip, restart or quit partway through, any focus time over a minute is saved and added to today's total. In stats it's marked "unfinished".
-- Each focus session can have a name ("what are you working on?"). Stats group your time by these names.
+### 1. Allow the permissions macOS asks for
 
-### Controls
-
-| Action | In the app | Anywhere |
+| Prompt | Click | Why |
 | --- | --- | --- |
-| start / pause | ⌘↩ | ⌃⌥P |
-| skip to next | ⇧⌘S | ⌃⌥→ |
-| restart current | ⌘R | ⌃⌥R |
-| add 5 minutes | ⌘= | |
+| "dim-helper wants to control Spotify" | **Allow** | to show the song on the screen saver |
+| "dim wants to control Spotify" | **Allow** | for the play / pause / skip buttons in dim |
+| "dim would like to send notifications" | **Allow** | to tell you when focus or a break ends |
 
-The menu bar icon (✦, or ☕ on a break) opens a small panel with the same controls.
+If you clicked "Don't Allow" by mistake: System Settings → **Privacy & Security → Automation** (for Spotify) or → **Notifications → dim**.
+
+### 2. Pick the screen saver
+
+System Settings → **Screen Saver** (on newer macOS: **Wallpaper → Screen Saver**) → choose **dim saver**.
+
+### 3. Let dim start the screen saver, not macOS
+
+macOS's own idle timer tends to show **Apple's** screen saver instead of dim saver, so dim does the starting itself.
+
+System Settings → **Lock Screen**:
+
+| Setting | Set it to |
+| --- | --- |
+| Start Screen Saver when inactive | **Never** |
+| Turn display off on battery when inactive | **longer than dim's idle time** (e.g. 10 min) |
+| Turn display off on power adapter when inactive | **longer than dim's idle time** (e.g. 10 min) |
+
+Then in dim → **Settings**:
+
+| Setting | Set it to |
+| --- | --- |
+| screen saver → start dim saver when I'm idle | **on**, e.g. after **5 min** |
+| open at login | **on**, so dim is always running and can start the screen saver |
+
+> **Can't change "Require password after screen saver begins"?** It's locked to *Immediately* while iPhone Mirroring signs in automatically. Open the iPhone Mirroring app → Settings → iPhone Access → **Ask Every Time**.
+
+### 4. Make it yours
+
+dim → **Appearance**: pick your colours, a background photo (or keep your wallpaper), how dark it gets, and the app window's background.
+
+---
+
+## Using dim
+
+### The timer
+
+- **Focus and break lengths are adjustable.** The default is 90 / 30, with one-click presets for 90/30, 90/20, 45/15 and 25/5.
+- **Optional long break** after every *n* focus sessions.
+- **Auto-start:** breaks, focus, or both can start on their own.
+- **Name your session** ("what are you working on?"). Stats add up your time by name.
+- **Unfinished sessions still count.** If you skip, restart or quit partway, any focus time over a minute is saved and added to today's total. Stats marks it *unfinished*.
+- **Daily goal:** the dots fill as you finish sessions, plus a streak of days in a row.
+
+### Keyboard shortcuts
+
+| Action | In dim | From any app |
+| --- | :---: | :---: |
+| Start / pause | ⌘ ↩ | ⌃ ⌥ P |
+| Skip to next | ⇧ ⌘ S | ⌃ ⌥ → |
+| Restart current | ⌘ R | ⌃ ⌥ R |
+| Add 5 minutes | ⌘ = | |
+
+### Menu bar
+
+The ✦ icon (☕ on a break) shows the time left and opens a mini panel with the same controls.
 
 ### Stats
 
-- Today, this week, month or year, with a sessions count and a day streak.
-- A bar chart of focus minutes per day.
-- Time per session name, and a list of recent sessions (right-click to delete one).
-- Export everything as CSV from Settings.
+- Today, this week, this month and this year.
+- A bar chart of focus minutes per day, and time per session name.
+- A list of recent sessions (right-click to delete one).
+- **Settings → export sessions (csv)** for a spreadsheet.
 
 ### Appearance
 
-- **Colours:** pick a preset (blush, lavender, sage, sky, peach, cherry, mono) or your own focus and break colours.
-- **Screen saver background:** your desktop wallpaper or a photo you choose, with a "darken" slider.
-- **App window background:** a soft glow in your colours (it fades between your focus and break colours), plain black, or the photo.
-
-### Screen saver
-
-- dim saver follows the app's timer exactly, including pauses and session names. If the app isn't open, it runs its own cycle.
-- **Starting it automatically:** macOS's own idle timer often shows Apple's screen saver instead of a third-party one. dim starts dim saver itself after you've been idle (default 5 min; see Settings → screen saver). Set macOS's *Start Screen Saver when inactive* to **Never** (or a longer time) so Apple's doesn't win. dim won't start it while a video or call is keeping the screen awake.
-- When the Mac actually **locks**, macOS always shows its own lock screen. That can't be replaced.
+- **Colours:** blush · lavender · sage · sky · peach · cherry · mono, or any focus and break colour you like.
+- **Screen saver background:** your desktop wallpaper or your own photo, plus a *darken* slider.
+- **App window background:** a soft glow in your colours (it fades between focus and break), black, or the photo.
 
 ---
 
-## How it fits together
+## The screen saver
+
+- **It follows the app's timer exactly**, including pauses, rounds and your session name. If the app isn't running, it runs its own cycle.
+- **It shows the Spotify song** with album art in the bottom-right corner.
+- **It remembers the last background and colours**, so it never starts on a black screen.
+- **Locking:** when your Mac actually locks, macOS shows its own lock screen. No app can replace that.
+
+### Recording the screen saver
+
+1. Press **⇧⌘5** → **Record Entire Screen** → **Record**.
+2. Start the screen saver with dim's 🌙 button.
+3. Move the mouse to exit, then press **⌃⌘Esc** to stop recording.
+
+Set *Require password after screen saver begins* to a longer delay while recording, or the video goes black when the Mac locks.
+
+---
+
+## How it works
 
 ```
- ┌───────────┐  timer state (every second)   ┌─────────────┐
- │  dim.app  │ ────────────────────────────▶ │  dim saver  │
- │  (SwiftUI)│ ◀──────── "send state" ────── │ (.saver)    │
- └─────┬─────┘                               └──────▲──────┘
-       │ writes chosen photo to                     │ now playing,
-       │ ~/Library/Application Support/dim/         │ background image
-       ▼                                            │
- ┌──────────────┐  reads Spotify (AppleScript),     │
- │  dim-helper  │  wallpaper / photo ───────────────┘
+ ┌────────────┐   timer state, colours (every second)   ┌──────────────┐
+ │  dim.app   │ ──────────────────────────────────────▶ │  dim saver   │
+ │  SwiftUI   │ ◀───────────── "send me the state" ──── │  (.saver)    │
+ └─────┬──────┘                                         └──────▲───────┘
+       │ saves your photo to                                   │ song + background
+       │ ~/Library/Application Support/dim/                    │
+       ▼                                                       │
+ ┌──────────────┐  asks Spotify (AppleScript),                 │
+ │  dim-helper  │  reads wallpaper / photo ────────────────────┘
  │ (LaunchAgent)│
  └──────────────┘
 ```
 
-- They all talk using **distributed notifications** (`com.mariam.dim.*`).
-- The screen saver runs in a locked-down sandbox: it can't read your wallpaper file or talk to Spotify. So the helper does both and sends the results over.
-- The screen saver keeps its own copy of the last background and colours, so it never starts on a black screen.
+- **Messaging:** the pieces talk using macOS *distributed notifications* (`com.mariam.dim.*`).
+- **Why there's a helper:** screen savers run in a strict sandbox. They can't read your wallpaper file or talk to Spotify, so the helper does those jobs and sends the results over.
+- **Starting the screen saver:** dim watches how long you've been idle. When it's time, it starts the screen saver itself, the same way the 🌙 button does. It won't start while a video or call is keeping the screen awake.
 
-| Folder | What's in it |
+### Project layout
+
+| Path | What's in it |
 | --- | --- |
-| `App/` | the dim app (timer engine, history, windows, settings, shortcuts, idle launcher) |
+| `App/` | the dim app: timer engine, history, windows, settings, shortcuts, idle launcher |
 | `Sources/` | the screen saver |
 | `Helper/` | the background helper |
 | `Tools/MakeIcon.swift` | draws the app icon at build time |
 | `Info.plist` | screen saver bundle info (`App/Info.plist` is the app's) |
+| `install.sh` / `uninstall.sh` | build + install / remove |
 
-### Where things are saved
+### Where your data lives
 
-- Focus history: `~/Library/Application Support/dim/history.json`
-- Your photo: `~/Library/Application Support/dim/background.jpg`
-- Settings: `defaults read com.mariam.dim`
+| Data | Location |
+| --- | --- |
+| focus history | `~/Library/Application Support/dim/history.json` |
+| background photo | `~/Library/Application Support/dim/background.jpg` |
+| settings | `defaults read com.mariam.dim` |
 
 ---
 
 ## Troubleshooting
 
-- **No menu bar icon:** on MacBooks with a notch, extra icons hide behind it. Quit some menu bar apps, or just use the Dock icon / main window.
-- **No song showing:** make sure Spotify is open and you clicked *Allow* for Spotify control (System Settings → Privacy & Security → Automation).
-- **Black screen saver background:** run `~/Library/Application\ Support/dim/dim-helper --wallpaper-info` to see whether the background can be read.
-- **Screen saver logs:**
-  ```bash
-  log show --last 10m --predicate 'eventMessage CONTAINS "dim saver"'
-  ```
+| Problem | Fix |
+| --- | --- |
+| No ✦ in the menu bar | On MacBooks with a notch, extra icons hide behind it. Quit some menu bar apps, or just use the Dock icon. |
+| The screen saver is Apple's, not dim's | Go through [step 3](#3-let-dim-start-the-screen-saver-not-macos). |
+| The screen saver never starts | The display turns off first. Make *Turn display off* longer than dim's idle time. |
+| No song on the screen saver | Open Spotify, and allow Automation for dim-helper (Privacy & Security → Automation). |
+| Black screen saver background | Run `~/Library/Application\ Support/dim/dim-helper --wallpaper-info` to check the background can be read. |
+| The build fails | Make sure the developer tools are installed (`xcode-select --install`) and you're on macOS 15+. |
+
+Screen saver logs:
+
+```bash
+log show --last 10m --predicate 'eventMessage CONTAINS "dim saver"'
+```
+
+---
+
+## Uninstall
+
+```bash
+bash uninstall.sh
+```
+
+This removes the app, the screen saver and the helper. Your history and photo stay in `~/Library/Application Support/dim` in case you reinstall.

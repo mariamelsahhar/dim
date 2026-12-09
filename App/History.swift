@@ -35,6 +35,24 @@ final class History: ObservableObject {
         save()
     }
 
+    /// Rename one session.
+    func rename(_ s: FocusSession, to name: String) {
+        guard let i = sessions.firstIndex(where: { $0.id == s.id }) else { return }
+        sessions[i].name = name.trimmingCharacters(in: .whitespaces)
+        save()
+    }
+
+    /// Rename every session with this name (as shown in stats: lowercased, "untitled" = no name).
+    func renameAll(from shown: String, to name: String) {
+        let new = name.trimmingCharacters(in: .whitespaces)
+        for i in sessions.indices {
+            let current = sessions[i].name.trimmingCharacters(in: .whitespaces)
+            let key = current.isEmpty ? "untitled" : current.lowercased()
+            if key == shown { sessions[i].name = new }
+        }
+        save()
+    }
+
     func delete(_ s: FocusSession) {
         sessions.removeAll { $0.id == s.id }
         save()

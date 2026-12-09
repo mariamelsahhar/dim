@@ -83,27 +83,58 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     }
 }
 
-/// What shows in the menu bar: an icon, plus the time once a timer has started.
+/// What shows in the menu bar: an icon (tinted with your colours), plus the time once a timer has started.
 struct MenuBarLabel: View {
     @ObservedObject var engine: TimerEngine
     var showTime: Bool
     @Environment(\.openWindow) private var openWindow
+    @AppStorage(Pref.colorMenuIcon) private var colorIcon = true
+    @AppStorage(Pref.focusColor) private var focusHex = Pref.defaultFocusHex
+    @AppStorage(Pref.breakColor) private var breakHex = Pref.defaultBreakHex
 
     var body: some View {
-        let icon = engine.phase.isBreak ? "cup.and.saucer.fill" : "sparkle"
+        let name = !engine.isRunning && engine.hasStarted ? "pause.fill"
+                 : (engine.phase.isBreak ? "cup.and.saucer.fill" : "sparkle")
         Group {
             if showTime && engine.hasStarted {
                 HStack(spacing: 4) {
-                    Image(systemName: engine.isRunning ? icon : "pause.fill")
+                    icon(name)
                     Text(formatClock(engine.remaining)).monospacedDigit()
                 }
             } else {
-                Image(systemName: icon)
+                icon(name)
             }
         }
+        .id("\(focusHex)|\(breakHex)|\(colorIcon)")   // redraw the icon as soon as colours change
         .onAppear {
             // The menu bar label is always alive, so keep a way to reopen the window here.
             WindowOpener.openMain = { openWindow(id: "main") }
         }
+    }
+
+    /// Menu bar icons are normally drawn in one colour by macOS. To tint it, draw the symbol
+    /// ourselves in the focus/break colour and mark it as a non-template image.
+    private func icon(_ name: String) -> Image {
+        guard colorIcon else { return Image(systemName: name) }
+        let hex = engine.phase.isBreak ? breakHex : focusHex
+        let color = NSColor(hex: hex) ?? .white
+        let cfg = NSImage.SymbolConfiguration(pointSize: 14, weight: .semibold)
+            .applying(NSImage.SymbolConfiguration(paletteColors: [color]))
+        guard let img = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+            .withSymbolConfiguration(cfg) else { return Image(systemName: name) }
+        img.isTemplate = false
+        return Image(nsImage: img)
+    }
+}
+
+extension NSColor {
+    /// "#RRGGBB" → colour
+    convenience init?(hex: String) {
+        var h = hex.trimmingCharacters(in: .whitespaces)
+        if h.hasPrefix("#") { h.removeFirst() }
+        guard h.count == 6, let v = UInt32(h, radix: 16) else { return nil }
+        self.init(srgbRed: CGFloat((v >> 16) & 0xFF) / 255,
+                  green: CGFloat((v >> 8) & 0xFF) / 255,
+                  blue: CGFloat(v & 0xFF) / 255, alpha: 1)
     }
 }
