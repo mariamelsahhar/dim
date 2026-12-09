@@ -13,7 +13,29 @@ struct MainView: View {
         ("settings", "settings", "gearshape.fill"),
     ]
 
+    @State private var isFullScreen = false
+
     var body: some View {
+        ZStack {
+            splitView
+            // Full screen = the screen saver look.
+            if isFullScreen {
+                FullScreenSaverView()
+                    .transition(.opacity)
+                    .zIndex(1)
+            }
+        }
+        .animation(.easeInOut(duration: 0.35), value: isFullScreen)
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willEnterFullScreenNotification)) { _ in
+            isFullScreen = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willExitFullScreenNotification)) { _ in
+            isFullScreen = false
+        }
+        .toolbar(isFullScreen ? .hidden : .automatic, for: .windowToolbar)
+    }
+
+    private var splitView: some View {
         NavigationSplitView {
             // Our own sidebar rows, so the selection and icons use your colours (a List always
             // uses the system blue). Drag the divider to make the sidebar wider or narrower.
