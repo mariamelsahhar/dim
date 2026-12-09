@@ -30,6 +30,26 @@ final class History: ObservableObject {
 
     init() { load() }
 
+    /// Sessions with the same name less than this far apart get merged into one.
+    static let mergeGap: TimeInterval = 5 * 60
+
+    /// Save a session from the timer. If your last session has the same name and ended
+    /// less than 5 minutes before this one started, add this one onto it instead.
+    func addOrMerge(_ s: FocusSession) {
+        func key(_ n: String) -> String { n.trimmingCharacters(in: .whitespaces).lowercased() }
+        if let i = sessions.indices.max(by: { sessions[$0].end < sessions[$1].end }),
+           key(sessions[i].name) == key(s.name),
+           s.start.timeIntervalSince(sessions[i].end) <= Self.mergeGap,
+           s.end >= sessions[i].end {
+            sessions[i].end = s.end
+            sessions[i].seconds += s.seconds
+            if s.isComplete { sessions[i].completed = true }   // finished if any part was finished
+            save()
+            return
+        }
+        add(s)
+    }
+
     func add(_ s: FocusSession) {
         sessions.append(s)
         save()
@@ -144,6 +164,7 @@ final class History: ObservableObject {
 }
 
 func formatDuration(_ seconds: Double) -> String {
+    if seconds > 0 && seconds < 60 { return "\(Int(seconds.rounded()))s" }
     let m = Int((seconds / 60).rounded())
     if m < 60 { return "\(m)m" }
     return m % 60 == 0 ? "\(m / 60)h" : "\(m / 60)h \(m % 60)m"

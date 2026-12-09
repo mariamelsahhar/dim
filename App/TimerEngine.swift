@@ -115,7 +115,7 @@ final class TimerEngine: NSObject, ObservableObject {
     func reset() {
         if isRunning { pause() }
         // Time already focused still counts.
-        if phase == .focus && focusedSecondsThisPhase >= 60 {
+        if phase == .focus && focusedSecondsThisPhase >= Self.minimumToSave {
             logFocus(seconds: focusedSecondsThisPhase, completed: false)
         }
         remaining = duration(for: phase)
@@ -129,7 +129,7 @@ final class TimerEngine: NSObject, ObservableObject {
     /// Jump to the next phase. A skipped focus session is still logged if you focused for at least a minute.
     func skip() {
         if isRunning { pause() }
-        if phase == .focus && focusedSecondsThisPhase >= 60 { logFocus(seconds: focusedSecondsThisPhase, completed: false) }
+        if phase == .focus && focusedSecondsThisPhase >= Self.minimumToSave { logFocus(seconds: focusedSecondsThisPhase, completed: false) }
         advance(fromFinish: false)
     }
 
@@ -175,6 +175,9 @@ final class TimerEngine: NSObject, ObservableObject {
         advance(fromFinish: true)
     }
 
+    /// Focus time shorter than this isn't saved when you skip / restart / quit (just accidental clicks).
+    static let minimumToSave: Double = 10
+
     // MARK: Crash safety
 
     private static let checkpointKey = "focusCheckpoint"
@@ -197,17 +200,17 @@ final class TimerEngine: NSObject, ObservableObject {
         guard let c = defaults.dictionary(forKey: Self.checkpointKey) else { return }
         clearCheckpoint()
         let secs = c["seconds"] as? Double ?? 0
-        guard secs >= 60 else { return }
+        guard secs >= Self.minimumToSave else { return }
         let start = Date(timeIntervalSince1970: c["start"] as? Double ?? Date().timeIntervalSince1970 - secs)
         let end = Date(timeIntervalSince1970: c["end"] as? Double ?? Date().timeIntervalSince1970)
-        History.shared.add(FocusSession(name: c["name"] as? String ?? "", start: start, end: end,
+        History.shared.addOrMerge(FocusSession(name: c["name"] as? String ?? "", start: start, end: end,
                                         seconds: secs, completed: false))
     }
 
     private func logFocus(seconds: Double, completed: Bool) {
         clearCheckpoint()
         let end = Date()
-        History.shared.add(FocusSession(name: sessionName, start: phaseStartedAt ?? end.addingTimeInterval(-seconds),
+        History.shared.addOrMerge(FocusSession(name: sessionName, start: phaseStartedAt ?? end.addingTimeInterval(-seconds),
                                         end: end, seconds: seconds, completed: completed))
     }
 
@@ -225,7 +228,7 @@ final class TimerEngine: NSObject, ObservableObject {
     /// Called when the app quits: save the focus time so far so it isn't lost.
     func saveProgressOnQuit() {
         if isRunning { pause() }
-        if phase == .focus && focusedSecondsThisPhase >= 60 {
+        if phase == .focus && focusedSecondsThisPhase >= Self.minimumToSave {
             logFocus(seconds: focusedSecondsThisPhase, completed: false)
             focusedSecondsThisPhase = 0
         }
