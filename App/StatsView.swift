@@ -23,7 +23,7 @@ struct StatsView: View {
         let today = cal.startOfDay(for: Date())
         return (0..<range).reversed().map { i in
             let d = cal.date(byAdding: .day, value: -i, to: today)!
-            let live = cal.isDateInToday(d) ? engine.currentFocusSeconds : 0   // session in progress
+            let live = cal.isDateInToday(d) ? engine.currentFocusSecondsToday : 0   // session in progress
             return DayTotal(day: d, minutes: (history.seconds(on: d) + live) / 60)
         }
     }

@@ -222,8 +222,18 @@ final class TimerEngine: NSObject, ObservableObject {
         return t
     }
 
+    /// The part of the session in progress that happened today (it may have started before midnight).
+    var currentFocusSecondsToday: Double {
+        let total = currentFocusSeconds
+        guard total > 0, let started = phaseStartedAt else { return total }
+        let midnight = Calendar.current.startOfDay(for: Date())
+        guard started < midnight else { return total }
+        let span = Date().timeIntervalSince(started)
+        return span > 0 ? total * Date().timeIntervalSince(midnight) / span : total
+    }
+
     /// Focus time today, including the session in progress.
-    var todayFocusSeconds: Double { History.shared.seconds(on: Date()) + currentFocusSeconds }
+    var todayFocusSeconds: Double { History.shared.seconds(on: Date()) + currentFocusSecondsToday }
 
     /// Called when the app quits: save the focus time so far so it isn't lost.
     func saveProgressOnQuit() {

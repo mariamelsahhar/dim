@@ -103,7 +103,22 @@ final class History: ObservableObject {
         return sessions.filter { cal.isDate($0.end, inSameDayAs: day) }
     }
 
-    func seconds(on day: Date) -> Double { sessions(on: day).reduce(0) { $0 + $1.seconds } }
+    /// The part of a session's focus time that falls between `from` and `to`.
+    /// A session that crosses midnight is split by time; pauses are spread evenly.
+    static func seconds(of s: FocusSession, from: Date, to: Date) -> Double {
+        let span = s.end.timeIntervalSince(s.start)
+        guard span > 0 else { return (s.end >= from && s.end < to) ? s.seconds : 0 }
+        let overlap = max(0, min(s.end, to).timeIntervalSince(max(s.start, from)))
+        return s.seconds * min(1, overlap / span)
+    }
+
+    /// Focus time on a day. Sessions that cross midnight count partly on each day.
+    func seconds(on day: Date) -> Double {
+        let cal = Calendar.current
+        let start = cal.startOfDay(for: day)
+        let end = cal.date(byAdding: .day, value: 1, to: start)!
+        return sessions.reduce(0) { $0 + Self.seconds(of: $1, from: start, to: end) }
+    }
 
     /// Finished (not cut short) focus sessions on a day.
     func completedCount(on day: Date) -> Int { sessions(on: day).filter { $0.isComplete }.count }
@@ -111,7 +126,7 @@ final class History: ObservableObject {
     func seconds(inLast days: Int) -> Double {
         let cutoff = Calendar.current.date(byAdding: .day, value: -(days - 1),
                                            to: Calendar.current.startOfDay(for: Date()))!
-        return sessions.filter { $0.end >= cutoff }.reduce(0) { $0 + $1.seconds }
+        return sessions.reduce(0) { $0 + Self.seconds(of: $1, from: cutoff, to: .distantFuture) }
     }
 
     func count(inLast days: Int) -> Int {
@@ -140,7 +155,7 @@ final class History: ObservableObject {
         var totals: [String: Double] = [:]
         for s in sessions where s.end >= cutoff {
             let key = s.name.trimmingCharacters(in: .whitespaces).isEmpty ? "untitled" : s.name.lowercased()
-            totals[key, default: 0] += s.seconds
+            totals[key, default: 0] += Self.seconds(of: s, from: cutoff, to: .distantFuture)
         }
         return totals.sorted { $0.value > $1.value }
     }
