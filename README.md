@@ -74,26 +74,32 @@ If you clicked "Don't Allow" by mistake: System Settings → **Privacy & Securit
 
 ### 2. Pick the screen saver
 
-System Settings → **Screen Saver** (on newer macOS: **Wallpaper → Screen Saver**) → choose **dim saver**.
+System Settings → **Screen Saver** (on newer macOS: **Wallpaper → Screen Saver**) → **Use Screen Saver: Custom → dim saver**.
+
+Keep it selected: dim starts whichever screen saver is selected here.
+
+**More than one display?** To set the screen saver per display, open **Wallpaper → Screen Saver** and drag the System Settings window onto each display, then pick dim saver there.
 
 ### 3. Let dim start the screen saver, not macOS
 
-macOS's own idle timer tends to show **Apple's** screen saver instead of dim saver, so dim does the starting itself.
+On macOS 26, third-party screen savers often fail to start from macOS's own idle timer (you get Apple's screen saver or nothing), so dim does the starting itself.
 
 System Settings → **Lock Screen**:
 
 | Setting | Set it to |
 | --- | --- |
-| Start Screen Saver when inactive | **Never** |
-| Turn display off on battery when inactive | **longer than dim's idle time** (e.g. 10 min) |
-| Turn display off on power adapter when inactive | **longer than dim's idle time** (e.g. 10 min) |
+| Start Screen Saver when inactive | **a longer time than dim's** (e.g. **5 min**), as a fallback for when dim isn't open. Or **Never**. |
+| Turn display off on battery / power adapter | anything you like. dim always starts dim saver ~20 s before the display turns off. |
 
 Then in dim → **Settings**:
 
 | Setting | Set it to |
 | --- | --- |
-| screen saver → start dim saver when I'm idle | **on**, e.g. after **5 min** |
+| screen saver → start dim saver when I'm idle | **on**, with a **shorter** time than macOS's (e.g. after **3 min**) |
+| keep the screen on while dim saver shows | **on**, for up to **30 min** (the default), so you actually see it |
 | open at login | **on**, so dim is always running and can start the screen saver |
+
+dim also never waits longer than macOS: it always starts dim saver about 20 s before macOS would turn the display off or start its own screen saver. Settings shows the real start time under the idle setting.
 
 > **Can't change "Require password after screen saver begins"?** It's locked to *Immediately* while iPhone Mirroring signs in automatically. Open the iPhone Mirroring app → Settings → iPhone Access → **Ask Every Time**.
 
@@ -111,8 +117,11 @@ dim → **Appearance**: pick your colours, a background photo (or keep your wall
 - **Optional long break** after every *n* focus sessions.
 - **Auto-start:** breaks, focus, or both can start on their own.
 - **Name your session** ("what are you working on?"). Stats add up your time by name.
-- **Unfinished sessions still count.** If you skip, restart or quit partway, any focus time over a minute is saved and added to today's total. Stats marks it *unfinished*.
+- **Unfinished sessions still count.** If you skip, restart or quit partway, any focus time of 10 seconds or more is saved and added to today's total. Stats marks it *unfinished*, and short ones show in seconds (e.g. *42s*).
+- **Crash safe.** During focus, dim notes your progress every 30 s. If it quits unexpectedly (crash, restart, battery dies), that time is saved as an unfinished session next time dim opens.
 - **Daily goal:** the dots fill as you finish sessions, plus a streak of days in a row.
+- **Saver view:** the **saver view** button on the timer page (or ⌘L) turns the window into the screen saver look: your photo or wallpaper (darkened), the timer bottom-left and the song bottom-right. Move the mouse and a **back to app** button appears top-right (it fades after ~2.5 s), or press **Esc**. It works in a normal window or full screen. Going full screen on its own doesn't switch views.
+- **Sidebar:** drag it narrow to get icons only. The selected page uses your focus colour.
 
 ### Keyboard shortcuts
 
@@ -122,16 +131,30 @@ dim → **Appearance**: pick your colours, a background photo (or keep your wall
 | Skip to next | ⇧ ⌘ S | ⌃ ⌥ → |
 | Restart current | ⌘ R | ⌃ ⌥ R |
 | Add 5 minutes | ⌘ = | |
+| Switch saver view / app | ⌘ L | |
+| Back to app (in saver view) | Esc | |
+
+The ⌘ shortcuts are also in the **Timer** menu (e.g. *Switch Saver View / App*).
 
 ### Menu bar
 
 The ✦ icon (☕ on a break) shows the time left and opens a mini panel with the same controls.
 
+- The icon is tinted with your focus / break colour. Turn this off in **Settings → colour the menu bar icon with my colours**.
+- **Settings → menu bar panel size** makes the panel bigger or smaller (80–160%).
+
 ### Stats
 
 - Today, this week, this month and this year.
 - A bar chart of focus minutes per day, and time per session name.
-- A list of recent sessions (right-click to delete one).
+- A list of recent sessions. Right-click one to:
+  - **rename…** (or just double-click it)
+  - **merge with the session before (…)**: joins it with the session that ended just before it into one, with both times added. dim never merges on its own.
+  - **delete**
+- Right-click a name under **by session name** → **rename all "…" sessions**. Rename to a name that already exists to merge the two names.
+- **+ add session** logs a session you did earlier: name, length in minutes, when it ended (date and time), and whether you **finished the whole session**.
+- **Sessions that cross midnight** are split by time between the two days in the totals and chart. They're still one entry in the list, and count as one finished session on the day they ended.
+- You can rename, merge and delete sessions, but not change their times. To fix a time, delete it and **+ add session** again.
 - **Settings → export sessions (csv)** for a spreadsheet.
 
 ### Appearance
@@ -146,7 +169,10 @@ The ✦ icon (☕ on a break) shows the time left and opens a mini panel with th
 
 - **It follows the app's timer exactly**, including pauses, rounds and your session name. If the app isn't running, it runs its own cycle.
 - **It shows the Spotify song** with album art in the bottom-right corner.
-- **It remembers the last background and colours**, so it never starts on a black screen.
+- **It remembers the last background, colours and song**, so it never starts on a black screen and the song shows right away.
+- **dim starts it when you're idle** (Settings → screen saver), always ~20 s before macOS turns the display off or starts its own screen saver.
+- **Keep the screen on while dim saver shows … for up to N min** (default 30). macOS itself ends this after the time limit, so the display can never stay on forever because of dim.
+- **Second display:** on macOS 26 a third-party screen saver may not show on a second display. See [step 2](#2-pick-the-screen-saver) for setting it per display.
 - **Locking:** when your Mac actually locks, macOS shows its own lock screen. No app can replace that.
 
 ### Recording the screen saver
@@ -177,7 +203,8 @@ Set *Require password after screen saver begins* to a longer delay while recordi
 
 - **Messaging:** the pieces talk using macOS *distributed notifications* (`com.mariam.dim.*`).
 - **Why there's a helper:** screen savers run in a strict sandbox. They can't read your wallpaper file or talk to Spotify, so the helper does those jobs and sends the results over.
-- **Starting the screen saver:** dim watches how long you've been idle. When it's time, it starts the screen saver itself, the same way the 🌙 button does. It won't start while a video or call is keeping the screen awake.
+- **Starting the screen saver:** dim watches how long you've been idle. When it's time, it starts the selected screen saver itself, the same way the 🌙 button does. It won't start while a video or call is keeping the screen awake.
+- **Spotify is only asked when needed:** the helper checks Spotify (every 2 s) only while something is showing the song: the screen saver, the timer page / saver view, or the menu bar panel. The rest of the time it does nothing. It never opens Spotify.
 
 ### Project layout
 
@@ -205,8 +232,10 @@ Set *Require password after screen saver begins* to a longer delay while recordi
 | Problem | Fix |
 | --- | --- |
 | No ✦ in the menu bar | On MacBooks with a notch, extra icons hide behind it. Quit some menu bar apps, or just use the Dock icon. |
-| The screen saver is Apple's, not dim's | Go through [step 3](#3-let-dim-start-the-screen-saver-not-macos). |
-| The screen saver never starts | The display turns off first. Make *Turn display off* longer than dim's idle time. |
+| The screen saver is Apple's, not dim's (or nothing starts) | Make sure **dim saver** is still selected ([step 2](#2-pick-the-screen-saver)) and go through [step 3](#3-let-dim-start-the-screen-saver-not-macos). dim must be running to start it. |
+| dim saver doesn't show on my second display | Open **Wallpaper → Screen Saver**, drag the System Settings window onto that display and pick dim saver there. On macOS 26 it may still not show. |
+| The screen saver never starts | It won't start while a video or call is keeping the screen on. Also check *start dim saver when I'm idle* is on. |
+| The display turns off while dim saver is showing | That's the *for up to N min* limit. Raise it in Settings → screen saver. |
 | No song on the screen saver | Open Spotify, and allow Automation for dim-helper (Privacy & Security → Automation). |
 | Black screen saver background | Run `~/Library/Application\ Support/dim/dim-helper --wallpaper-info` to check the background can be read. |
 | The build fails | Make sure the developer tools are installed (`xcode-select --install`) and you're on macOS 15+. |
