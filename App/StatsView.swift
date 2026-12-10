@@ -100,6 +100,12 @@ struct StatsView: View {
                         .onTapGesture(count: 2) { newName = s.name; renamingSession = s }
                         .contextMenu {
                             Button("rename…") { newName = s.name; renamingSession = s }
+                            if let prev = history.sessionBefore(s) {
+                                Button("merge with the session before (\(prev.name.isEmpty ? "untitled" : prev.name.lowercased()), \(formatDuration(prev.seconds)))") {
+                                    history.mergeWithPrevious(s)
+                                }
+                            }
+                            Divider()
                             Button("delete", role: .destructive) { history.delete(s) }
                         }
                     }

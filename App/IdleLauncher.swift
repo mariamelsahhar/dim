@@ -82,17 +82,23 @@ final class IdleLauncher {
         if !running { keepAwakeUsedUp = false }
         let want = running && d.bool(forKey: Pref.keepScreenOn) && !keepAwakeUsedUp
 
+        let limit = Double(max(1, d.integer(forKey: Pref.keepScreenOnMinutes))) * 60
         if want && assertionID == 0 {
             var id: IOPMAssertionID = 0
-            if IOPMAssertionCreateWithName(kIOPMAssertPreventUserIdleDisplaySleep as CFString,
-                                           IOPMAssertionLevel(kIOPMAssertionLevelOn),
-                                           "dim saver is showing" as CFString, &id) == kIOReturnSuccess {
+            // Give macOS the time limit itself: it ends the "keep the screen on" request after
+            // `limit` seconds on its own, even if dim is napping in the background and late
+            // to check. So the display can never stay on forever because of dim.
+            if IOPMAssertionCreateWithDescription(kIOPMAssertPreventUserIdleDisplaySleep as CFString,
+                                                  "dim saver is showing" as CFString,
+                                                  nil, nil, nil,
+                                                  limit,
+                                                  kIOPMAssertionTimeoutActionRelease as CFString,
+                                                  &id) == kIOReturnSuccess {
                 assertionID = id
                 keepAwakeSince = Date()
             }
         }
         if assertionID != 0 {
-            let limit = Double(max(1, d.integer(forKey: Pref.keepScreenOnMinutes))) * 60
             let expired = Date().timeIntervalSince(keepAwakeSince ?? Date()) > limit
             if !want || expired {
                 if expired { keepAwakeUsedUp = true }

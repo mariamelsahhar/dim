@@ -30,24 +30,27 @@ final class History: ObservableObject {
 
     init() { load() }
 
-    /// Sessions with the same name less than this far apart get merged into one.
-    static let mergeGap: TimeInterval = 5 * 60
+    /// The session that ended just before this one (nil if it's the oldest).
+    func sessionBefore(_ s: FocusSession) -> FocusSession? {
+        sessions.filter { $0.id != s.id && $0.end <= s.end }.max(by: { $0.end < $1.end })
+    }
 
-    /// Save a session from the timer. If your last session has the same name and ended
-    /// less than 5 minutes before this one started, add this one onto it instead.
-    func addOrMerge(_ s: FocusSession) {
-        func key(_ n: String) -> String { n.trimmingCharacters(in: .whitespaces).lowercased() }
-        if let i = sessions.indices.max(by: { sessions[$0].end < sessions[$1].end }),
-           key(sessions[i].name) == key(s.name),
-           s.start.timeIntervalSince(sessions[i].end) <= Self.mergeGap,
-           s.end >= sessions[i].end {
-            sessions[i].end = s.end
-            sessions[i].seconds += s.seconds
-            if s.isComplete { sessions[i].completed = true }   // finished if any part was finished
-            save()
-            return
-        }
-        add(s)
+    /// Merge a session into the one before it: one session covering both, with both times added.
+    /// Keeps the later session's name (or the earlier one's, if the later one has no name).
+    func mergeWithPrevious(_ s: FocusSession) {
+        guard let prev = sessionBefore(s),
+              let i = sessions.firstIndex(where: { $0.id == prev.id }),
+              let j = sessions.firstIndex(where: { $0.id == s.id }) else { return }
+        var merged = sessions[i]
+        let laterName = sessions[j].name.trimmingCharacters(in: .whitespaces)
+        if !laterName.isEmpty { merged.name = laterName }
+        merged.start = min(sessions[i].start, sessions[j].start)
+        merged.end = max(sessions[i].end, sessions[j].end)
+        merged.seconds = sessions[i].seconds + sessions[j].seconds
+        merged.completed = (sessions[i].isComplete || sessions[j].isComplete)
+        sessions[i] = merged
+        sessions.remove(at: j)
+        save()
     }
 
     func add(_ s: FocusSession) {

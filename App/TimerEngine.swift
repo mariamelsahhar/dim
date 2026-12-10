@@ -203,14 +203,14 @@ final class TimerEngine: NSObject, ObservableObject {
         guard secs >= Self.minimumToSave else { return }
         let start = Date(timeIntervalSince1970: c["start"] as? Double ?? Date().timeIntervalSince1970 - secs)
         let end = Date(timeIntervalSince1970: c["end"] as? Double ?? Date().timeIntervalSince1970)
-        History.shared.addOrMerge(FocusSession(name: c["name"] as? String ?? "", start: start, end: end,
+        History.shared.add(FocusSession(name: c["name"] as? String ?? "", start: start, end: end,
                                         seconds: secs, completed: false))
     }
 
     private func logFocus(seconds: Double, completed: Bool) {
         clearCheckpoint()
         let end = Date()
-        History.shared.addOrMerge(FocusSession(name: sessionName, start: phaseStartedAt ?? end.addingTimeInterval(-seconds),
+        History.shared.add(FocusSession(name: sessionName, start: phaseStartedAt ?? end.addingTimeInterval(-seconds),
                                         end: end, seconds: seconds, completed: completed))
     }
 
